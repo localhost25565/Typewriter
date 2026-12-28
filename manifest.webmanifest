@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Typewriter",
+  "short_name": "Typewriter",
+  "description": "A realistic typewriter with sound. Type a page and save it as a picture.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#cfc8bb",
+  "theme_color": "#cfc8bb",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
