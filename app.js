@@ -1,7 +1,8 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const stage = $('#stage'), canvas = $('#paper'), ctx = canvas.getContext('2d', { alpha: false });
-const pod = $('#pod'), arm = $('#arm'), LINE = 1.75, KEY = 'typewriter-v1';
+const stage = $('#stage'), canvas = $('#paper'), ctx = canvas.getContext('2d');
+const LINE = 1.95, TOP = 4.2, // blank lines above the first one
+  KEY = 'typewriter-v1';
 const SIZES = [[25, 'Large'], [36, 'Medium'], [56, 'Small']];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -30,10 +31,14 @@ try {
 } catch (e) {}
 
 /* ---------- stage & animation ---------- */
-let W, H, dpr, cw, strikeY, podTop, armTop, cache = new Map(), fontReady = false;
+let bars = [], turn = 0;
+let W, H, dpr, cw, strikeY, G, cache = new Map(), fontReady = false;
 const tween = v => ({ v, from: v, to: v, t0: 0, dur: 0 });
-const X = tween(0), Y = tween(0), F = tween(0);       // carriage x, paper roll, sheet feed
-const xOf = c => (margin(doc) + c + .5) * cw;
+const X = tween(0), Y = tween(0), F = tween(0);       // carriage column, paper roll, sheet feed
+// The carriage slides past a fixed printing point. On narrow screens it travels
+// only part of the way (G.travel < 1) and the printing point covers the rest.
+const slide = () => -G.travel * (X.v + .5 - doc.cols / 2) * cw;
+const hitX = () => G.cx + (1 - G.travel) * (X.v + .5 - doc.cols / 2) * cw;
 function go(t, to, dur, delay = 0) {
   if (calm.matches) dur = delay = 0;
   t.from = t.v; t.to = to; t.t0 = performance.now() + delay; t.dur = dur;
@@ -52,53 +57,85 @@ function wake() { if (!raf) raf = requestAnimationFrame(frame); }
 function frame(now) {
   raf = 0;
   const a = step(X, now), b = step(Y, now), c = step(F, now);
-  draw();
-  if (a || b || c) wake();
+  bars = bars.filter(m => now - m.t0 < 125);
+  draw(now);
+  if (a || b || c || bars.length) wake();
 }
 function layout() {
-  const w = stage.clientWidth, h = stage.clientHeight;
+  const w = innerWidth, vh = innerHeight, k = Math.min(w * .092, vh * .074, 78);
+  document.body.style.setProperty('--k', k + 'px');
+  document.body.classList.toggle('wide', w > k * 12);
+  const h = stage.clientHeight, d = Math.min(3, devicePixelRatio || 1);
   if (!w || !h) return;
-  const d = Math.min(3, devicePixelRatio || 1);
   if (w !== W || d !== dpr) cache.clear();
   W = w; H = h; dpr = d;
   canvas.width = Math.round(W * d); canvas.height = Math.round(H * d);
-  cw = W / (doc.cols + 2 * margin(doc));
-  const ph = Math.max(44, Math.min(118, H * .2, W * .19)), ry = H - ph * (H < 260 ? .62 : 1.05);
-  stage.style.setProperty('--ph', ph + 'px'); stage.style.setProperty('--rh', ph * .48 + 'px'); stage.style.setProperty('--ry', ry + 'px');
-  podTop = ry - ph / 2; armTop = podTop - ph * .57;
-  strikeY = armTop - Math.max(7, cw * .45);
-  X.v = X.to = xOf(doc.col); Y.v = Y.to = doc.row; F.v = F.to = 0;
-  draw();
+  const sheet = Math.max(k * 9.2, Math.min(w * .5, 420)), chars = doc.cols + 2 * margin(doc), old = cw;
+  cw = sheet / chars; if (cw !== old) cache.clear();
+  const D = Math.max(k * 1.5, Math.min(k * 3.9, H * .34)), P = Math.min(k * 1.1, H * .14), MW = Math.min(w - 4, k * 11.6), cx = w / 2;
+  const deck = H - D, pc = deck - P * .62, by = deck + k * .12, r = Math.min(k * .92, (D - k * .55) * .42);
+  strikeY = pc + cw * .1;
+  const box = kb.getBoundingClientRect(), shown = box.height > 0;
+  const keys = shown ? [...kb.querySelectorAll('.key')].map(b => { const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; }) : [];
+  const foot = $('#tools').getBoundingClientRect().top;
+  G = { W, H, k, cw, cx, half: sheet / 2, sheet, pc, P, deck, D, MW, by, rx: Math.min(k * 2.95, MW * .275), ry: D - k * (shown ? 1 : 1.35), spoolR: r, spoolX: MW / 2 - k * .4 - r * 1.15, spoolY: deck + k * .16 + r * 1.1,
+    bailY: strikeY - cw * (LINE + 1.35), full: foot - 2, travel: Math.min(1, ((w - sheet) / 2 + sheet * .1) / (doc.cols * cw / 2)),
+    kb: shown && { x: cx - MW / 2 + k * .16, w: MW - k * .32, b: box.bottom, keys } };
+  document.body.style.setProperty('--desk', Math.round(pc - P * .2) + 'px');
+  $('#bed').innerHTML = Machine.bed(G); $('#carBack g').innerHTML = Machine.back(G); $('#carFront g').innerHTML = Machine.carriage(G);
+  $('#chassis').innerHTML = Machine.chassis(G);
+  const e = G.half + k * .3, [lv, up, dn] = $('#grips').children;
+  const put = (b, x, y, bw, bh) => b.style.cssText = `left:${x}px;top:${y}px;width:${bw}px;height:${bh}px`;
+  put(lv, -e - k * 1.2, pc - P * .6 - k * 1.8, k * 1.4, k * 1.7);
+  put(up, -e - k * 1.1, pc - P * .6, k * 1.2, P * 1.2); put(dn, e - k * .1, pc - P * .6, k * 1.2, P * 1.2);
+  X.v = X.to = doc.col; Y.v = Y.to = doc.row; F.v = F.to = 0;
+  draw(performance.now());
 }
-function draw() {
-  const g = ctx, d = dpr, lh = cw * LINE, oy = (strikeY - Y.v * lh + F.v) * d;
-  let top = 0, bot = H;
-  if (F.v < 0) bot = H + F.v; else if (F.v > 0) top = F.v;
-  if (F.v) { g.fillStyle = '#3a3631'; g.fillRect(0, 0, W * d, H * d); }
-  Paper.fill(g, 0, top * d, W * d, (bot - top) * d, oy, d * .55);
-  if (F.v) { const e = (F.v < 0 ? bot : top) * d, s = F.v < 0 ? 1 : -1, q = g.createLinearGradient(0, e, 0, e + s * 14 * d); q.addColorStop(0, 'rgba(0,0,0,.45)'); q.addColorStop(1, 'transparent'); g.fillStyle = q; g.fillRect(0, s > 0 ? e : e - 14 * d, W * d, 14 * d); }
-  if (fontReady) {
-    const r0 = Math.max(0, Math.floor(Y.v - strikeY / lh) - 1), r1 = Math.min(doc.rows.length - 1, Math.ceil(Y.v + (H - strikeY) / lh) + 1);
-    for (let r = r0; r <= r1; r++) for (const m of doc.rows[r] || []) Paper.mark(g, cache, m, xOf(m.c) * d, r * lh * d + oy, cw * d);
+function draw(now) {
+  if (!G) return;
+  const g = ctx, d = dpr, lh = cw * LINE, sx = slide(), left = G.cx - G.half + sx;
+  const oy = strikeY - Y.v * lh + F.v;                 // baseline of row 0
+  const top = Math.max(-20, oy - TOP * lh), bot = G.pc + G.P * .42 + Math.min(0, F.v);
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+  if (bot > top) {
+    g.save(); g.shadowColor = 'rgba(25,15,5,.5)'; g.shadowBlur = 16 * d; g.shadowOffsetY = 5 * d; g.shadowOffsetX = 4 * d;
+    g.fillStyle = '#eee9df'; g.fillRect(left, top, G.sheet, bot - top); g.restore();
+    g.save(); g.beginPath(); g.rect(left, top, G.sheet, bot - top); g.clip();
+    g.translate(left, 0); Paper.fill(g, 0, top, G.sheet, bot - top, oy, .4); 
+    if (fontReady) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const r0 = Math.max(0, Math.floor((-oy) / lh) - 1), r1 = Math.min(doc.rows.length - 1, Math.ceil((bot - oy) / lh) + 1);
+      for (let r = r0; r <= r1; r++) for (const m of doc.rows[r] || []) Paper.mark(g, cache, m, (left + (margin(doc) + m.c + .5) * cw) * d, (r * lh + oy) * d, cw * d);
+      g.setTransform(d, 0, 0, d, 0, 0);
+      g.translate(left, 0);
+    }
+    // the sheet leans back, then bends over the roller
+    const q = g.createLinearGradient(0, G.pc - G.P * 1.1, 0, G.pc + G.P * .42);
+    q.addColorStop(0, 'rgba(60,40,15,0)'); q.addColorStop(.3, 'rgba(60,40,15,.13)'); q.addColorStop(.5, 'rgba(255,255,255,.16)'); q.addColorStop(.72, 'rgba(60,40,15,.06)'); q.addColorStop(1, 'rgba(35,20,5,.6)');
+    g.fillStyle = q; g.fillRect(0, G.pc - G.P * 1.1, G.sheet, G.P * 1.6);
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(0, top, G.sheet, 1);
+    g.restore();
   }
-  pod.style.transform = `translate3d(${X.v}px,0,0)`;
+  const t = `translate(${(G.cx + sx).toFixed(2)}px,0)`;
+  $('#carBack g').style.transform = $('#carFront g').style.transform = $('#grips').style.transform = t;
+  // typebars: fast up, slower fall back into the basket
+  const swing = bars.map(m => { const u = Math.max(0, now - m.t0); return { i: m.i, p: u < 26 ? .35 + .65 * u / 26 : u < 42 ? 1 : Math.max(0, 1 - ((u - 42) / 83) ** 1.4) }; });
+  const lift = swing.length ? Math.max(...swing.map(m => m.p)) : 0;
+  $('#moving').innerHTML = Machine.moving(G, { x: hitX(), y: strikeY, lift, turn, bars: swing });
 }
-new ResizeObserver(layout).observe(stage);
 
 /* ---------- the machine ---------- */
 const pan = () => doc.col / doc.cols * 2 - 1;
 const buzz = n => { if (navigator.vibrate) try { navigator.vibrate(n); } catch (e) {} };
-function swing() {
-  if (calm.matches) return;
-  const up = (strikeY - cw * .62 - armTop); // head lands centred on the letter
-  arm.getAnimations().forEach(a => a.cancel());
-  arm.animate([{ transform: 'none' }, { transform: `translateY(${up}px)`, offset: .22 }, { transform: `translateY(${up}px)`, offset: .34 }, { transform: 'none' }], { duration: 115, easing: 'ease-out' });
+function swing(ch) {
+  turn = (turn + 9) % 360;
+  if (!calm.matches) bars.push({ i: ch.toLowerCase().codePointAt(0) * 17 % Machine.BARS, t0: performance.now() });
+  wake();
 }
 function after() {
-  $('.margin').classList.toggle('lit', doc.col >= doc.cols - 5);
   persist(); wake();
 }
-function moveTo(col, dur, delay) { doc.col = col; go(X, xOf(col), dur, delay); }
+function moveTo(col, dur, delay) { doc.col = col; go(X, col, dur, delay); }
 function roll(row) { if (Y.to !== row || Y.v !== row) go(Y, row, 130); doc.row = row; }
 
 function carriageReturn() {
@@ -106,6 +143,7 @@ function carriageReturn() {
   if (doc.col > 1) Sound.zip(dur); else Sound.play('thud', { pan: -.8, gain: .7 });
   Sound.play('feed', { delay: .02 });
   roll(doc.row + 1); moveTo(0, dur * 1000);
+  const lv = $('#lever'); lv.classList.add('pull'); setTimeout(() => lv.classList.remove('pull'), 90);
   buzz(14); after();
 }
 // Out of room in the middle of a word: carry the word down to the next line
@@ -131,11 +169,11 @@ function type(ch) {
     roll(doc.row); moveTo(doc.col + 1, 45);
   } else {
     if (doc.col >= doc.cols) wrap();
-    X.v = X.to = xOf(doc.col);
+    X.v = X.to = doc.col;
     while (doc.rows.length <= doc.row) doc.rows.push([]);
     doc.rows[doc.row].push({ c: doc.col, ch, red, s: Math.random() * 1e9 | 0 });
     Sound.play('key', { pan: pan(), gain: '.,\'-:;`'.includes(ch) ? .8 : 1 }); buzz(9);
-    swing(); roll(doc.row); moveTo(doc.col + 1, 45, 45);
+    swing(ch); roll(doc.row); moveTo(doc.col + 1, 45, 45);
   }
   if (doc.col === doc.cols - 5) Sound.play('bell', { delay: .05, pan: .5 });
   after();
@@ -160,11 +198,11 @@ function correct() {
     roll(doc.row - 1); moveTo(rowEnd(doc.row), 220); Sound.play('feed'); return after();
   }
   const c = doc.col - 1, list = doc.rows[doc.row] || [], hit = list.filter(m => m.c === c && !m.gone);
-  X.v = X.to = xOf(c); roll(doc.row); doc.col = c;
+  X.v = X.to = c; roll(doc.row); doc.col = c;
   if (hit.length) {
     const ghost = { ...hit[hit.length - 1], gone: true };
     doc.rows[doc.row] = list.filter(m => m.c !== c).concat(ghost);
-    swing(); Sound.play('key', { pan: pan(), gain: .55 });
+    swing(hit[0].ch); Sound.play('key', { pan: pan(), gain: .55 });
   }
   Sound.play('back', { pan: pan() }); buzz(9); wake(); after();
 }
@@ -172,10 +210,10 @@ function correct() {
 const wait = ms => new Promise(r => setTimeout(r, calm.matches ? 0 : ms));
 async function changeSheet(next, message, undo) {
   if (busy) return; busy = true; pasteQ = [];
-  Sound.play('paper'); go(F, -H, 330); await wait(350);
+  Sound.play('paper'); go(F, -H - 40, 330); await wait(350);
   previous = doc; doc = next; 
-  cw = W / (doc.cols + 2 * margin(doc)); cache.clear(); label();
-  Y.v = Y.to = doc.row; F.v = H; go(X, xOf(doc.col), 250); go(F, 0, 380); await wait(390);
+  const x = X.v; layout(); label(); X.v = x;
+  F.v = (doc.row + TOP) * cw * LINE + G.P; go(X, doc.col, 250); go(F, 0, 420); await wait(430);
   busy = false; after(); toast(message, undo);
 }
 function newSheet() {
@@ -241,7 +279,7 @@ for (const line of LAYOUT) {
   }
 }
 const shift = { once: false, lock: false, held: false, used: false, t: 0 };
-function showShift() { const k = byAct.shift.classList; k.toggle('once', shift.once && !shift.lock); k.toggle('lock', shift.lock); $('.caps').classList.toggle('lit', shift.lock); }
+function showShift() { const k = byAct.shift.classList; k.toggle('once', shift.once && !shift.lock); k.toggle('lock', shift.lock); }
 function shiftDown() {
   const now = performance.now();
   Sound.play('shift', { gain: .7, pan: -.5 }); buzz(6);
@@ -315,7 +353,7 @@ canvas.addEventListener('pointerdown', e => { drag = { y: e.clientY, v: Y.v }; c
 canvas.addEventListener('pointermove', e => { if (drag) scrollTo(drag.v - (e.clientY - drag.y) / (cw * LINE)); });
 canvas.addEventListener('pointerup', () => drag = null); canvas.addEventListener('pointercancel', () => drag = null);
 canvas.addEventListener('wheel', e => { e.preventDefault(); scrollTo(Y.v + e.deltaY * (e.deltaMode ? 20 : 1) / (cw * LINE)); }, { passive: false });
-$('#rail').addEventListener('click', e => { const b = e.target.closest('.collar'); if (b) { rollBy(b.dataset.act === 'up' ? -1 : 1); b.blur(); } });
+$('#grips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pasteQ = []; b.blur(); if (b.dataset.act === 'return') type('\n'); else rollBy(b.dataset.act === 'up' ? -1 : 1); });
 
 /* ---------- toolbar ---------- */
 $('#tools').addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail) b.blur(); });
@@ -323,7 +361,7 @@ $('#bNew').onclick = newSheet;
 $('#bRibbon').onclick = () => { red = !red; Sound.play('shift', { gain: .6 }); label(); persist(); };
 $('#bSize').onclick = () => { if (busy) return; const i = SIZES.findIndex(s => s[0] === doc.cols); Sound.play('stop'); resize(SIZES[(i + 1) % SIZES.length][0]); };
 $('#bSound').onclick = () => { Sound.enabled = !Sound.enabled; label(); persist(); Sound.play('key'); };
-$('#bKeys').onclick = () => { document.body.classList.toggle('nokeys'); label(); persist(); };
+$('#bKeys').onclick = () => { document.body.classList.toggle('nokeys'); layout(); label(); persist(); };
 
 /* ---------- picture ---------- */
 function picture(crop) {
@@ -332,7 +370,8 @@ function picture(crop) {
   let width = 1800;
   const measure = () => { const c = width / (doc.cols + 2 * margin(doc)), m = margin(doc) * c; const h = (last - first) * c * LINE + 2 * m + c * 1.1; return [c, m, crop ? h : Math.max(h, width * 11 / 8.5)]; };
   let [c, m, h] = measure();
-  if (width * h > 15e6) { width = Math.floor(width * Math.sqrt(15e6 / (width * h))); [c, m, h] = measure(); } // stay inside iOS canvas limits
+  const shrink = Math.min(1, Math.sqrt(15e6 / (width * h)), 16000 / h);
+  if (shrink < 1) { width = Math.floor(width * shrink); [c, m, h] = measure(); } // stay inside iOS canvas limits
   const cv = Paper.mk(width, Math.round(h)), g = cv.getContext('2d', { alpha: false }), store = new Map();
   Paper.fill(g, 0, 0, width, cv.height, 0, 1.35);
   for (let r = first; r <= last; r++) for (const k of doc.rows[r] || []) Paper.mark(g, store, k, (margin(doc) + k.c + .5) * c, m + c * 1.1 + (r - first) * c * LINE, c);
@@ -362,5 +401,6 @@ $('#dShare').onclick = () => navigator.share({ files: [file] }).catch(e => { if 
 
 /* ---------- start ---------- */
 label(); layout(); after();
+new ResizeObserver(layout).observe(stage); addEventListener('resize', layout);
 document.fonts.load('40px Elite').catch(() => {}).then(() => { fontReady = true; cache.clear(); wake(); });
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

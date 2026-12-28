@@ -1,8 +1,9 @@
 # Typewriter
 
-A realistic typewriter for the browser. Plain HTML, CSS and JavaScript: no libraries, no build step.
+A realistic vintage typewriter for the browser. Plain HTML, CSS and JavaScript: no libraries, no build step.
 
 - On-screen keyboard for phones, plus full support for a physical keyboard
+- Moving carriage, swinging typebars, ribbon and spools, drawn as SVG
 - Uneven ink, clogged type and speckled paper, all drawn in code
 - Synthesised key, space, bell, carriage return and paper sounds
 - Black and red ribbon, three type sizes
@@ -27,7 +28,8 @@ When you change a file, raise the version in `sw.js` so installed copies update.
 | ↑ ↓ | Roll the paper one line |
 | Paste | The machine types the text out; any key stops it |
 
-Double-tap Shift for shift lock. Drag the paper to look back over the page.
+Double-tap Shift for shift lock. Tap the chrome lever for a carriage return,
+or the platen knobs to roll the paper. Drag the paper to look back over the page.
 
 ## Credits
 
