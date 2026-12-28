@@ -1,14 +1,14 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const stage = $('#stage'), canvas = $('#paper'), ctx = canvas.getContext('2d');
-const LINE = 1.95, TOP = 4.2, // blank lines above the first one
+const LINE = 1.95, TOP = 6, // blank lines above the first one
   KEY = 'typewriter-v1';
-const SIZES = [[25, 'Large'], [36, 'Medium'], [56, 'Small']];
+const SIZES = [[30, 'Large'], [42, 'Medium'], [62, 'Small']];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 /* ---------- document ----------
    rows[r] is a list of marks {c:column, ch, red, s:seed, gone}. Marks can overlap, as on paper. */
-let doc = { cols: innerWidth > 700 ? 36 : 25, rows: [], row: 0, col: 0 };
+let doc = { cols: innerWidth > 700 ? 42 : 30, rows: [], row: 0, col: 0 };
 let red = false, previous = null;
 const margin = d => d.cols / 8;                       // side margin, in characters
 const live = r => (doc.rows[r] || []).filter(m => !m.gone);
@@ -25,7 +25,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
   if (s && Array.isArray(s.doc.rows)) {
-    doc = s.doc; doc.rows = doc.rows.map(r => r || []); red = s.red; Sound.enabled = s.sound;
+    doc = s.doc; doc.rows = doc.rows.map(r => r || []); doc.cols = (SIZES.find(z => z[0] >= doc.cols) || SIZES[2])[0]; red = s.red; Sound.enabled = s.sound;
     if (!s.keys) document.body.classList.add('nokeys');
   }
 } catch (e) {}
@@ -62,7 +62,7 @@ function frame(now) {
   if (a || b || c || bars.length) wake();
 }
 function layout() {
-  const w = innerWidth, vh = innerHeight, k = Math.min(w * .092, vh * .074, 78);
+  const w = innerWidth, vh = innerHeight, k = Math.min(w * .092, vh * .069, 78);
   document.body.style.setProperty('--k', k + 'px');
   document.body.classList.toggle('wide', w > k * 12);
   const h = stage.clientHeight, d = Math.min(3, devicePixelRatio || 1);
@@ -70,9 +70,9 @@ function layout() {
   if (w !== W || d !== dpr) cache.clear();
   W = w; H = h; dpr = d;
   canvas.width = Math.round(W * d); canvas.height = Math.round(H * d);
-  const sheet = Math.max(k * 9.2, Math.min(w * .5, 420)), chars = doc.cols + 2 * margin(doc), old = cw;
+  const sheet = Math.max(k * 10, Math.min(w * .56, 480)), chars = doc.cols + 2 * margin(doc), old = cw;
   cw = sheet / chars; if (cw !== old) cache.clear();
-  const D = Math.max(k * 1.5, Math.min(k * 3.9, H * .34)), P = Math.min(k * 1.1, H * .14), MW = Math.min(w - 4, k * 11.6), cx = w / 2;
+  const D = Math.max(k * 1.5, Math.min(k * 3.2, H * .29)), P = Math.min(k * 1.1, H * .14), MW = Math.min(w - 4, k * 11.6), cx = w / 2;
   const deck = H - D, pc = deck - P * .62, by = deck + k * .12, r = Math.min(k * .92, (D - k * .55) * .42);
   strikeY = pc + cw * .1;
   const box = kb.getBoundingClientRect(), shown = box.height > 0;

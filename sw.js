@@ -1,6 +1,6 @@
 'use strict';
 // Bump the version when files change so every file updates together.
-const PREFIX = 'typewriter-', CACHE = PREFIX + '2';
+const PREFIX = 'typewriter-', CACHE = PREFIX + '3';
 const FILES = ['./', 'index.html', 'style.css', 'sound.js', 'paper.js', 'machine.js', 'app.js', 'manifest.webmanifest', 'fonts/special-elite.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(
