@@ -172,7 +172,7 @@ function type(ch) {
     X.v = X.to = doc.col;
     while (doc.rows.length <= doc.row) doc.rows.push([]);
     doc.rows[doc.row].push({ c: doc.col, ch, red, s: Math.random() * 1e9 | 0 });
-    Sound.play('key', { pan: pan(), gain: '.,\'-:;`'.includes(ch) ? .8 : 1 }); buzz(9);
+    Sound.play('key', { id: ch, pan: pan(), gain: '.,\'-:;`'.includes(ch) ? .8 : 1 }); buzz(9);
     swing(ch); roll(doc.row); moveTo(doc.col + 1, 45, 45);
   }
   if (doc.col === doc.cols - 5) Sound.play('bell', { delay: .05, pan: .5 });
@@ -202,7 +202,7 @@ function correct() {
   if (hit.length) {
     const ghost = { ...hit[hit.length - 1], gone: true };
     doc.rows[doc.row] = list.filter(m => m.c !== c).concat(ghost);
-    swing(hit[0].ch); Sound.play('key', { pan: pan(), gain: .55 });
+    swing(hit[0].ch); Sound.play('key', { id: hit[0].ch, pan: pan(), gain: .55 });
   }
   Sound.play('back', { pan: pan() }); buzz(9); wake(); after();
 }
@@ -308,7 +308,7 @@ kb.addEventListener('pointerdown', e => {
 function release(e) {
   const h = held.get(e.pointerId); if (!h) return;
   held.delete(e.pointerId); clearTimeout(h.t); clearInterval(h.i); h.b.classList.remove('down');
-  Sound.unlock(); Sound.play('up', { gain: .5 });
+  Sound.unlock(); Sound.play('up', { gain: .6 });
   if (h.b.o.act === 'shift') { shift.held = false; if (shift.used && !shift.lock) { shift.once = false; showShift(); } }
 }
 addEventListener('pointerup', release); addEventListener('pointercancel', release);
@@ -319,7 +319,7 @@ addEventListener('contextmenu', e => { if (!e.target.closest('.prev')) e.prevent
 const down = new Map();
 const flash = (code, b) => { if (b) { b.classList.add('down'); down.set(code, b); } };
 addEventListener('keydown', e => {
-  if ($('#dlg').open || e.ctrlKey && !e.altKey || e.metaKey || e.isComposing) return;
+  if ($('dialog[open]') || e.ctrlKey && !e.altKey || e.metaKey || e.isComposing) return;
   const k = e.key, onButton = document.activeElement !== document.body && document.activeElement.matches('button');
   if (onButton && (k === 'Enter' || k === ' ')) return;
   const acts = { Enter: () => type('\n'), Backspace: correct, ArrowLeft: back, ArrowRight: forward, ArrowUp: () => rollBy(-1), ArrowDown: () => rollBy(1) };
@@ -332,16 +332,16 @@ addEventListener('keydown', e => {
     pasteQ = []; type(k); flash(e.code, byChar[k]);
   }
 });
-addEventListener('keyup', e => { const b = down.get(e.code); if (b) { b.classList.remove('down'); down.delete(e.code); Sound.play('up', { gain: .45 }); } });
+addEventListener('keyup', e => { const b = down.get(e.code); if (b) { b.classList.remove('down'); down.delete(e.code); Sound.play('up', { gain: .6 }); } });
 addEventListener('blur', () => { down.forEach(b => b.classList.remove('down')); down.clear(); });
 
 // Pasted text is typed out by the machine; any key stops it
 let pasteQ = [], pasting = false;
 addEventListener('paste', async e => {
-  if ($('#dlg').open) return;
+  if ($('dialog[open]')) return;
   pasteQ = [...e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\t/g, '    ')].slice(0, 20000);
   if (pasting) return; pasting = true;
-  while (pasteQ.length) { const c = pasteQ.shift(); type(c); await new Promise(r => setTimeout(r, c === '\n' ? 380 : 60 + Math.random() * 45)); }
+  while (pasteQ.length) { const c = pasteQ.shift(); type(c); if (c > ' ') Sound.play('up', { gain: .45, delay: .07 }); await new Promise(r => setTimeout(r, c === '\n' ? 380 : 60 + Math.random() * 45)); }
   pasting = false;
 });
 
@@ -395,12 +395,28 @@ $('#bSave').onclick = async () => {
 };
 $('.seg').onclick = e => { const b = e.target.closest('button'); if (b) preview(b.dataset.crop === '1'); };
 $('#dClose').onclick = () => $('#dlg').close();
-$('#dlg').addEventListener('click', e => { if (e.target === e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) e.currentTarget.close(); } });
-$('#dlg').addEventListener('close', () => document.activeElement.blur());
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) e.currentTarget.close(); } });
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => document.activeElement.blur());
 $('#dShare').onclick = () => navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') toast('Sharing failed. Use Save PNG'); });
 
 /* ---------- start ---------- */
 label(); layout(); after();
 new ResizeObserver(layout).observe(stage); addEventListener('resize', layout);
 document.fonts.load('40px Elite').catch(() => {}).then(() => { fontReady = true; cache.clear(); wake(); });
+
+/* ---------- install as an app ---------- */
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// iPhone and iPad have no install prompt, only the Share menu. iPads report themselves as Macs.
+const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+let offer;
+function showInstall(v) { if ($('#bInstall').hidden === v) { $('#bInstall').hidden = !v; layout(); } }
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; showInstall(true); });
+addEventListener('appinstalled', () => { offer = null; showInstall(false); toast('Typewriter is installed'); });
+if (ios && !installed) showInstall(true);
+$('#bInstall').onclick = async () => {
+  if (!offer) { pasteQ = []; return $('#how').showModal(); }
+  const e = offer; offer = null;
+  e.prompt(); await e.userChoice; showInstall(false); // a prompt works once; the browser sends a new one if it was dismissed
+};
+$('#hClose').onclick = () => $('#how').close();

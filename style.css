@@ -66,3 +66,5 @@ h1{font-size:20px;font-weight:400}
 .row>*{min-height:46px;padding:0 18px;border-radius:10px;display:flex;align-items:center;white-space:nowrap}
 .row button{background:#d8d0c2}.row #dClose{background:none;margin-right:auto;padding-left:4px}
 .row .primary{background:#a3271b;color:#fff}
+.brand{display:flex;align-items:center;gap:14px}.brand img{border-radius:14px;box-shadow:0 1px 4px rgba(50,35,15,.35)}
+#how ol{padding-left:1.4em;display:grid;gap:10px;line-height:1.5}#how b{color:#8f2116;font-weight:400}#how li svg{width:22px;height:22px;vertical-align:-5px}#how p{line-height:1.5}
